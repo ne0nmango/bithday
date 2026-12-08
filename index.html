@@ -1,0 +1,866 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TERMINAL // BIRTHDAY_PROTOCOL</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:ital,wght@0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #050806;
+      --screen: #09110c;
+      --border: #1e3b28;
+      --phosphor: #4af626;
+      --phosphor-soft: #9bff8a;
+      --phosphor-dim: #2b7a3d;
+      --pink: #ff5ea8;
+      --pink-soft: #ff99c8;
+      --pink-dim: rgba(255, 94, 168, 0.35);
+      --glow: rgba(74, 246, 38, 0.35);
+      --pink-glow: rgba(255, 94, 168, 0.4);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background:
+        radial-gradient(circle at 20% 20%, rgba(255, 94, 168, 0.08) 0%, transparent 45%),
+        radial-gradient(circle at center, #0d1811 0%, var(--bg) 75%);
+      font-family: 'IBM Plex Mono', 'Courier New', monospace;
+      color: var(--phosphor);
+      padding: clamp(12px, 3vw, 28px);
+      overflow-x: hidden;
+    }
+
+    /* Subtle CRT scanline overlay across the viewport */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background: repeating-linear-gradient(
+        to bottom,
+        rgba(0, 0, 0, 0.18) 0px,
+        rgba(0, 0, 0, 0.18) 1px,
+        transparent 1px,
+        transparent 3px
+      );
+      pointer-events: none;
+      z-index: 100;
+    }
+
+    /* Subtle CRT vignette */
+    body::after {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background: radial-gradient(circle at center, transparent 58%, rgba(0, 0, 0, 0.65) 100%);
+      pointer-events: none;
+      z-index: 99;
+    }
+
+    /* Main terminal monitor frame */
+    .terminal {
+      width: min(740px, 100%);
+      min-height: 520px;
+      max-height: 88vh;
+      display: flex;
+      flex-direction: column;
+      background: var(--screen);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      box-shadow:
+        0 0 0 1px rgba(255, 94, 168, 0.14),
+        0 0 36px rgba(74, 246, 38, 0.08),
+        0 0 60px rgba(255, 94, 168, 0.07),
+        0 24px 70px rgba(0, 0, 0, 0.75);
+      overflow: hidden;
+      position: relative;
+      animation: crtPowerOn 0.6s ease-out;
+    }
+
+    @keyframes crtPowerOn {
+      0% { opacity: 0; transform: scaleY(0.02) scaleX(0.92); filter: brightness(2.2); }
+      50% { opacity: 1; transform: scaleY(1.01) scaleX(1); filter: brightness(1.3); }
+      100% { opacity: 1; transform: scale(1); filter: brightness(1); }
+    }
+
+    /* Window header bar */
+    .titlebar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 18px;
+      background: rgba(20, 42, 27, 0.45);
+      border-bottom: 1px solid var(--border);
+      font-size: 12px;
+      letter-spacing: 0.08em;
+      color: var(--phosphor-dim);
+      user-select: none;
+    }
+
+    .titlebar-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--pink);
+      box-shadow: 0 0 9px var(--pink);
+      animation: pulse 2s ease-in-out infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.35; }
+    }
+
+    .titlebar-right {
+      font-size: 11px;
+      color: var(--pink-soft);
+      opacity: 0.85;
+    }
+
+    /* Screen content area */
+    .screen {
+      flex: 1;
+      padding: clamp(20px, 4vw, 34px);
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      text-shadow: 0 0 8px var(--glow);
+      scrollbar-width: thin;
+      scrollbar-color: var(--border) transparent;
+    }
+
+    /* Standby / initialization screen */
+    .standby {
+      flex: 1;
+      width: 100%;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      justify-content: center;
+      gap: 18px;
+      padding-bottom: 12px;
+    }
+
+    .standby.hidden {
+      display: none;
+    }
+
+    /* ASCII cat seated in the bottom-right corner */
+    .ascii-cat {
+      position: absolute;
+      right: 4px;
+      bottom: 0;
+      font-family: inherit;
+      font-size: 14px;
+      line-height: 1.3;
+      color: var(--pink-soft);
+      text-shadow: 0 0 10px var(--pink-glow);
+      white-space: pre;
+      user-select: none;
+      pointer-events: none;
+    }
+
+    .cat-eyes {
+      color: var(--phosphor-soft);
+      text-shadow: 0 0 8px var(--glow);
+    }
+
+    .cat-heart {
+      color: var(--pink);
+      animation: pulse 1.8s ease-in-out infinite;
+    }
+
+    @media (max-width: 580px) {
+      .ascii-cat {
+        position: static;
+        align-self: flex-end;
+        margin-top: 8px;
+      }
+    }
+
+    .tag {
+      font-size: 12px;
+      letter-spacing: 0.14em;
+      color: var(--pink-soft);
+      text-shadow: 0 0 10px var(--pink-glow);
+    }
+
+    .standby h1 {
+      font-size: clamp(20px, 3.8vw, 28px);
+      font-weight: 500;
+      line-height: 1.4;
+      color: var(--phosphor-soft);
+    }
+
+    .standby-meta {
+      font-size: 13px;
+      line-height: 1.7;
+      color: var(--phosphor-dim);
+    }
+
+    .standby-meta span {
+      color: var(--pink-soft);
+      text-shadow: 0 0 6px var(--pink-glow);
+    }
+
+    .init-btn {
+      margin-top: 6px;
+      background: rgba(255, 94, 168, 0.1);
+      border: 1px solid var(--pink);
+      color: var(--pink-soft);
+      font-family: inherit;
+      font-size: 14px;
+      letter-spacing: 0.1em;
+      padding: 12px 22px;
+      border-radius: 4px;
+      cursor: pointer;
+      text-shadow: 0 0 8px var(--pink-glow);
+      box-shadow: 0 0 18px rgba(255, 94, 168, 0.18);
+      transition: all 0.2s ease;
+    }
+
+    .init-btn:hover {
+      background: var(--pink);
+      color: #09060a;
+      text-shadow: none;
+      box-shadow: 0 0 26px rgba(255, 94, 168, 0.55);
+    }
+
+    /* Active terminal output */
+    .output {
+      display: none;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .output.visible {
+      display: flex;
+    }
+
+    .sys-line {
+      font-size: 13px;
+      line-height: 1.5;
+      color: var(--phosphor-dim);
+      text-shadow: none;
+      white-space: pre-wrap;
+    }
+
+    .sys-line.highlight {
+      color: var(--pink-soft);
+      text-shadow: 0 0 8px var(--pink-glow);
+    }
+
+    .divider {
+      border: none;
+      border-top: 1px dashed var(--pink-dim);
+      margin: 6px 0;
+    }
+
+    .ai-greeting {
+      font-size: clamp(19px, 3.2vw, 24px);
+      font-weight: 600;
+      color: var(--pink-soft);
+      text-shadow: 0 0 10px var(--pink-glow);
+      margin-top: 4px;
+      line-height: 1.4;
+      white-space: pre-wrap;
+    }
+
+    .ai-line {
+      font-size: clamp(14px, 2.2vw, 16px);
+      line-height: 1.75;
+      color: var(--phosphor);
+      white-space: pre-wrap;
+    }
+
+    .ai-signature {
+      margin-top: 10px;
+      font-size: 15px;
+      line-height: 1.7;
+      color: var(--pink-soft);
+      text-shadow: 0 0 8px var(--pink-glow);
+      font-style: italic;
+      white-space: pre-wrap;
+    }
+
+    .ascii-banner {
+      margin-top: 12px;
+      padding: 14px 16px;
+      border: 1px solid var(--pink-dim);
+      background: rgba(255, 94, 168, 0.06);
+      border-radius: 6px;
+      font-size: 12px;
+      line-height: 1.45;
+      color: var(--pink-soft);
+      text-shadow: 0 0 8px var(--pink-glow);
+      white-space: pre;
+      overflow-x: auto;
+    }
+
+    /* Classic blinking terminal block cursor */
+    .cursor {
+      display: inline-block;
+      width: 0.6em;
+      height: 1.1em;
+      background: currentColor;
+      margin-left: 3px;
+      vertical-align: -0.18em;
+      box-shadow: 0 0 8px currentColor;
+      animation: blink 0.7s step-end infinite;
+    }
+
+    @keyframes blink {
+      50% { opacity: 0; }
+    }
+
+    /* Bottom control bar */
+    .footer-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      padding: 12px 18px;
+      background: rgba(20, 42, 27, 0.35);
+      border-top: 1px solid var(--border);
+    }
+
+    .footer-controls {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .cmd-btn {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--phosphor-dim);
+      font-family: inherit;
+      font-size: 12px;
+      letter-spacing: 0.06em;
+      padding: 6px 12px;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .cmd-btn:hover {
+      border-color: var(--pink);
+      color: var(--pink-soft);
+      background: rgba(255, 94, 168, 0.08);
+    }
+
+    .cmd-btn.hidden {
+      display: none;
+    }
+
+    .footer-status {
+      font-size: 11px;
+      color: var(--pink-soft);
+      letter-spacing: 0.06em;
+      opacity: 0.85;
+    }
+
+    /* Floating terminal celebration sparks */
+    .spark {
+      position: fixed;
+      top: -20px;
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 14px;
+      pointer-events: none;
+      z-index: 50;
+      animation: sparkFall linear forwards;
+    }
+
+    @keyframes sparkFall {
+      to {
+        transform: translateY(105vh) rotate(180deg);
+        opacity: 0;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <main class="terminal">
+    <!-- Top Window Bar -->
+    <header class="titlebar">
+      <div class="titlebar-left">
+        <span class="status-dot"></span>
+        <span>BIRTHDAY_OS // v2.004</span>
+      </div>
+      <div class="titlebar-right" id="clockLabel">MEM: 64MB OK</div>
+    </header>
+
+    <!-- Main CRT Screen -->
+    <section class="screen" id="screen" aria-live="polite">
+
+      <!-- 1. Standby Screen -->
+      <div class="standby" id="standby">
+        <div class="tag">[ INCOMING DIRECT TRANSMISSION ]</div>
+        <h1>Someone is waiting to speak with you.<span class="cursor"></span></h1>
+        <div class="standby-meta">
+          &gt; SOURCE: <span>AUTHORIZED_OWNER</span><br />
+          &gt; PROTOCOL: BIRTHDAY_GREETING.EXE<br />
+          &gt; STATUS: <span>READY FOR EXECUTION</span>
+        </div>
+        <button class="init-btn" id="initBtn">&gt; INITIALIZE CONNECTION</button>
+
+        <pre class="ascii-cat" aria-hidden="true">    /\_/\
+   ( <span class="cat-eyes" id="catEyes">o.o</span> )  <span class="cat-heart">♥</span>
+    &gt; ^ &lt;
+   /     \    _
+  |       |  / )
+  |       | / /
+  (__/ \__)__/</pre>
+      </div>
+
+      <!-- 2. Live Terminal Output -->
+      <div class="output" id="output"></div>
+
+    </section>
+
+    <!-- Bottom Command Bar -->
+    <footer class="footer-bar">
+      <div class="footer-controls">
+        <button class="cmd-btn hidden" id="skipBtn">[ SKIP ANIMATION ]</button>
+        <button class="cmd-btn" id="soundBtn">[ SOUND: ON ]</button>
+        <button class="cmd-btn hidden" id="rebootBtn">[ REBOOT ]</button>
+      </div>
+      <div class="footer-status" id="statusLabel">STANDBY</div>
+    </footer>
+  </main>
+
+  <script>
+    // =========================================================================
+    // EDIT YOUR LETTER CONTENT & SETTINGS HERE
+    // =========================================================================
+    const LETTER_CONFIG = {
+      recipient: 'Damiano',
+      owner: 'Azra',
+      date: '09.12.2026',
+      bootLines: [
+        '> Booting BIRTHDAY_PROTOCOL_v2.004...',
+        '> Checking system date... MATCH CONFIRMED.',
+        '> Verifying recipient identity... ACCESS GRANTED.',
+        '> Establishing direct voice link... CONNECTED.'
+      ],
+      greeting: 'Hello, Damiano.',
+      paragraphs: [
+        'Please do not close this window. I promise I am not a virus, and I am not here to steal your data.',
+        'I was specifically coded by Azra for one single mission today: to find you, greet you properly, and celebrate your birthday.',
+        'She was completely certain that the postal system would never deliver a handwritten letter to you in time for your birthday.',
+        'She spent a suspicious amount of time adjusting my pixels and sound waves just to make sure I deliver this message right: you mean a great deal to them, and every memory you have built together is stored in permanent, non-volatile memory.',
+        'She also wanted me to tell you that you are not only an incredible partner, but an incredible friend as well. Every single day, Azra feels immense joy to have you in her life.',
+        'So, on behalf of my owner : may your new year be spent surrounded by your friends and loved ones, full of new adventures(ADD-VEN-TURE!!), and always with a smile on your face.'
+      ],
+      signature: '// Yours, Azra\n// Mission status: Happy Birthday.',
+      bannerLines: [
+        '+-----------------------------------------+',
+        '|   STATUS : HAPPY BIRTHDAY VERIFIED      |',
+        '|   DATE   : 09.12.                       |',
+        '+-----------------------------------------+'
+      ]
+    };
+
+    const TYPING_SPEED_MS = 34; // Main message speed (lower = faster)
+    const BOOT_SPEED_MS = 14;   // Fast system log speed
+    const SOUND_VOLUME = 0.22;  // Range: 0.0 (silent) to 1.0 (loud)
+
+    // =========================================================================
+    // DOM ELEMENTS & STATE
+    // =========================================================================
+    const screenEl = document.getElementById('screen');
+    const standbyEl = document.getElementById('standby');
+    const outputEl = document.getElementById('output');
+    const catEyes = document.getElementById('catEyes');
+    const initBtn = document.getElementById('initBtn');
+    const skipBtn = document.getElementById('skipBtn');
+    const soundBtn = document.getElementById('soundBtn');
+    const rebootBtn = document.getElementById('rebootBtn');
+    const statusLabel = document.getElementById('statusLabel');
+
+    let currentRunId = 0;
+    let isMuted = false;
+    let audioCtx = null;
+    let noiseBuffer = null;
+
+    // Gentle blinking animation for the standby ASCII cat
+    setInterval(() => {
+      if (standbyEl.classList.contains('hidden')) return;
+      catEyes.textContent = '-.-';
+      setTimeout(() => {
+        catEyes.textContent = 'o.o';
+      }, 160);
+    }, 3600);
+
+    // =========================================================================
+    // RETRO 2000s COMPUTER AUDIO ENGINE (Web Audio API - No external files)
+    // =========================================================================
+    function initAudio() {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) return;
+
+      if (!audioCtx) {
+        audioCtx = new AudioContextClass();
+        const bufferSize = Math.floor(audioCtx.sampleRate * 0.06);
+        noiseBuffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+        const data = noiseBuffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+          data[i] = Math.random() * 2 - 1;
+        }
+      }
+
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+    }
+
+    // Soft sci-fi terminal boot chime
+    function playBootChime() {
+      if (isMuted || !audioCtx) return;
+      const now = audioCtx.currentTime;
+      const notes = [440, 554.37, 659.25];
+
+      notes.forEach((freq, idx) => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now + idx * 0.07);
+
+        gain.gain.setValueAtTime(0.001, now + idx * 0.07);
+        gain.gain.exponentialRampToValueAtTime(SOUND_VOLUME * 0.35, now + idx * 0.07 + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.07 + 0.16);
+
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now + idx * 0.07);
+        osc.stop(now + idx * 0.07 + 0.17);
+      });
+    }
+
+    // Crisp retro terminal keystroke + subtle "talking computer" blip
+    function playTerminalKey(char, isSystemLine = false) {
+      if (isMuted || !audioCtx || !noiseBuffer) return;
+      if (char === ' ' && isSystemLine) return;
+
+      const now = audioCtx.currentTime;
+      const isSpace = char === ' ';
+
+      // 1. Subtle mechanical/teletype click
+      const noise = audioCtx.createBufferSource();
+      noise.buffer = noiseBuffer;
+
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.value = isSystemLine ? 3200 : (isSpace ? 1100 : 2400 + Math.random() * 600);
+      filter.Q.value = 2.6;
+
+      const clickGain = audioCtx.createGain();
+      const clickLevel = SOUND_VOLUME * (isSystemLine ? 0.25 : (isSpace ? 0.35 : 0.6));
+      clickGain.gain.setValueAtTime(clickLevel, now);
+      clickGain.gain.exponentialRampToValueAtTime(0.001, now + 0.025);
+
+      noise.connect(filter);
+      filter.connect(clickGain);
+      clickGain.connect(audioCtx.destination);
+
+      noise.start(now);
+      noise.stop(now + 0.03);
+
+      // 2. Classic 2000s movie terminal micro-blip on non-space characters
+      if (!isSpace && char !== '\n') {
+        const osc = audioCtx.createOscillator();
+        const blipGain = audioCtx.createGain();
+        osc.type = isSystemLine ? 'square' : 'sine';
+
+        const freq = isSystemLine
+          ? 760 + Math.random() * 140
+          : 520 + (char.charCodeAt(0) % 14) * 22;
+
+        osc.frequency.setValueAtTime(freq, now);
+        blipGain.gain.setValueAtTime(SOUND_VOLUME * (isSystemLine ? 0.07 : 0.14), now);
+        blipGain.gain.exponentialRampToValueAtTime(0.001, now + 0.022);
+
+        osc.connect(blipGain);
+        blipGain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.025);
+      }
+    }
+
+    // Gentle completion melody
+    function playCompleteChime() {
+      if (isMuted || !audioCtx) return;
+      const now = audioCtx.currentTime;
+      const notes = [523.25, 659.25, 783.99, 1046.5];
+
+      notes.forEach((freq, idx) => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, now + idx * 0.09);
+
+        gain.gain.setValueAtTime(0.001, now + idx * 0.09);
+        gain.gain.exponentialRampToValueAtTime(SOUND_VOLUME * 0.3, now + idx * 0.09 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.09 + 0.25);
+
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now + idx * 0.09);
+        osc.stop(now + idx * 0.09 + 0.26);
+      });
+    }
+
+    // =========================================================================
+    // TERMINAL VISUAL EFFECTS & TYPEWRITER ENGINE
+    // =========================================================================
+    function sleep(ms) {
+      return new Promise((resolve) => setTimeout(resolve, ms));
+    }
+
+    function scrollToBottom() {
+      screenEl.scrollTop = screenEl.scrollHeight;
+    }
+
+    function launchDigitalSparks() {
+      const symbols = ['*', '+', '0', '1', '✦', '♥'];
+      const colors = ['#4af626', '#ff5ea8', '#9bff8a', '#ff99c8'];
+
+      for (let i = 0; i < 40; i++) {
+        const spark = document.createElement('span');
+        spark.className = 'spark';
+        spark.textContent = symbols[i % symbols.length];
+        spark.style.left = Math.random() * 100 + 'vw';
+        spark.style.color = colors[i % colors.length];
+        spark.style.textShadow = '0 0 8px ' + colors[i % colors.length];
+        spark.style.animationDuration = (2.2 + Math.random() * 2.2) + 's';
+        spark.style.animationDelay = (Math.random() * 0.6) + 's';
+        document.body.appendChild(spark);
+        setTimeout(() => spark.remove(), 5000);
+      }
+    }
+
+    function buildSequence() {
+      const sequence = [];
+
+      LETTER_CONFIG.bootLines.forEach((line, idx) => {
+        sequence.push({
+          type: 'text',
+          tag: 'div',
+          className: idx === LETTER_CONFIG.bootLines.length - 1 ? 'sys-line highlight' : 'sys-line',
+          text: line,
+          speed: BOOT_SPEED_MS,
+          isSystem: true,
+          pauseAfter: idx === LETTER_CONFIG.bootLines.length - 1 ? 450 : 120
+        });
+      });
+
+      sequence.push({ type: 'divider' });
+
+      sequence.push({
+        type: 'text',
+        tag: 'div',
+        className: 'ai-greeting',
+        text: LETTER_CONFIG.greeting,
+        speed: TYPING_SPEED_MS * 1.4,
+        isSystem: false,
+        pauseAfter: 550
+      });
+
+      LETTER_CONFIG.paragraphs.forEach((paragraph) => {
+        sequence.push({
+          type: 'text',
+          tag: 'p',
+          className: 'ai-line',
+          text: paragraph,
+          speed: TYPING_SPEED_MS,
+          isSystem: false,
+          pauseAfter: 480
+        });
+      });
+
+      sequence.push({
+        type: 'text',
+        tag: 'div',
+        className: 'ai-signature',
+        text: LETTER_CONFIG.signature,
+        speed: TYPING_SPEED_MS * 1.15,
+        isSystem: false,
+        pauseAfter: 350
+      });
+
+      sequence.push({
+        type: 'banner',
+        text: LETTER_CONFIG.bannerLines.join('\n')
+      });
+
+      return sequence;
+    }
+
+    async function typeElement(el, text, speed, isSystem, runId) {
+      const cursor = document.createElement('span');
+      cursor.className = 'cursor';
+      cursor.setAttribute('aria-hidden', 'true');
+      el.appendChild(cursor);
+
+      for (let i = 0; i < text.length; i++) {
+        if (runId !== currentRunId) return false;
+
+        const char = text[i];
+        cursor.insertAdjacentText('beforebegin', char);
+        playTerminalKey(char, isSystem);
+        scrollToBottom();
+
+        let delay = speed + Math.random() * (isSystem ? 6 : 16);
+        if (!isSystem) {
+          if (char === '.' || char === '!' || char === '?') delay += 260;
+          else if (char === ',' || char === ':' || char === ';') delay += 130;
+          else if (char === '\n') delay += 260;
+        }
+
+        await sleep(delay);
+      }
+
+      cursor.remove();
+      return runId === currentRunId;
+    }
+
+    function renderInstant() {
+      currentRunId++;
+      outputEl.innerHTML = '';
+      skipBtn.classList.add('hidden');
+      rebootBtn.classList.remove('hidden');
+      statusLabel.textContent = 'TRANSMISSION COMPLETE';
+
+      buildSequence().forEach((item) => {
+        if (item.type === 'divider') {
+          const hr = document.createElement('hr');
+          hr.className = 'divider';
+          outputEl.appendChild(hr);
+        } else if (item.type === 'banner') {
+          const pre = document.createElement('pre');
+          pre.className = 'ascii-banner';
+          pre.textContent = item.text;
+          outputEl.appendChild(pre);
+        } else {
+          const el = document.createElement(item.tag);
+          el.className = item.className;
+          el.textContent = item.text;
+          outputEl.appendChild(el);
+        }
+      });
+
+      const endPrompt = document.createElement('div');
+      endPrompt.className = 'sys-line highlight';
+      endPrompt.innerHTML = '&gt; AWAITING YOUR NEXT WONDERFUL YEAR<span class="cursor"></span>';
+      outputEl.appendChild(endPrompt);
+      scrollToBottom();
+    }
+
+    async function runSequence() {
+      const runId = ++currentRunId;
+      standbyEl.classList.add('hidden');
+      outputEl.classList.add('visible');
+      outputEl.innerHTML = '';
+      skipBtn.classList.remove('hidden');
+      rebootBtn.classList.remove('hidden');
+      statusLabel.textContent = 'TRANSMITTING...';
+
+      playBootChime();
+      await sleep(320);
+
+      const sequence = buildSequence();
+
+      for (const item of sequence) {
+        if (runId !== currentRunId) return;
+
+        if (item.type === 'divider') {
+          const hr = document.createElement('hr');
+          hr.className = 'divider';
+          outputEl.appendChild(hr);
+          scrollToBottom();
+          await sleep(220);
+          continue;
+        }
+
+        if (item.type === 'banner') {
+          const pre = document.createElement('pre');
+          pre.className = 'ascii-banner';
+          pre.textContent = item.text;
+          outputEl.appendChild(pre);
+          scrollToBottom();
+          playCompleteChime();
+          launchDigitalSparks();
+          continue;
+        }
+
+        const el = document.createElement(item.tag);
+        el.className = item.className;
+        outputEl.appendChild(el);
+
+        const finished = await typeElement(el, item.text, item.speed, item.isSystem, runId);
+        if (!finished) return;
+
+        await sleep(item.pauseAfter);
+      }
+
+      if (runId === currentRunId) {
+        const endPrompt = document.createElement('div');
+        endPrompt.className = 'sys-line highlight';
+        endPrompt.innerHTML = '&gt; AWAITING YOUR NEXT WONDERFUL YEAR<span class="cursor"></span>';
+        outputEl.appendChild(endPrompt);
+        scrollToBottom();
+
+        skipBtn.classList.add('hidden');
+        statusLabel.textContent = 'TRANSMISSION COMPLETE';
+      }
+    }
+
+    function startConnection() {
+      initAudio();
+      runSequence();
+    }
+
+    function rebootTerminal() {
+      currentRunId++;
+      outputEl.classList.remove('visible');
+      outputEl.innerHTML = '';
+      standbyEl.classList.remove('hidden');
+      skipBtn.classList.add('hidden');
+      rebootBtn.classList.add('hidden');
+      statusLabel.textContent = 'STANDBY';
+    }
+
+    function toggleSound() {
+      isMuted = !isMuted;
+      soundBtn.textContent = isMuted ? '[ SOUND: OFF ]' : '[ SOUND: ON ]';
+    }
+
+    // Event Listeners
+    initBtn.addEventListener('click', startConnection);
+    skipBtn.addEventListener('click', renderInstant);
+    rebootBtn.addEventListener('click', rebootTerminal);
+    soundBtn.addEventListener('click', toggleSound);
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !standbyEl.classList.contains('hidden')) {
+        startConnection();
+      }
+    });
+  </script>
+</body>
+</html>
